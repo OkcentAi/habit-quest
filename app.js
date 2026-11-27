@@ -13,9 +13,16 @@ let sheet = null; // открытая шторка: { render, save }
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && Array.isArray(s.habits) && s.log && typeof s.log === "object") return s;
+    if (s && Array.isArray(s.habits) && s.log && typeof s.log === "object") return withDefaults(s);
   } catch (e) {}
-  return { habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)), log: {} };
+  return withDefaults({ habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)), log: {} });
+}
+// Новые разделы данных: планы тренировок, вес/замеры, профиль
+function withDefaults(s) {
+  s.plans = s.plans || {};
+  s.body = s.body || {};
+  s.profile = s.profile || {};
+  return s;
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
@@ -69,12 +76,14 @@ function render() {
   const pct = Math.round((L.cur / L.span) * 100);
   $("#app").innerHTML = `
     <header class="hero">
-      <div class="lvl"><span class="badge">${L.level}</span><div><b>${esc(L.title)}</b><small>${fmt(xp)} XP · до уровня ${L.level + 1}: ${fmt(L.span - L.cur)}</small></div></div>
+      <div class="lvl"><span class="badge">${L.level}</span><div class="grow"><b>${esc(L.title)}</b><small>${fmt(xp)} XP · до уровня ${L.level + 1}: ${fmt(L.span - L.cur)}</small></div>
+        <button class="icon s" data-act="view" data-v="ach" aria-label="Ачивки">🏆</button>
+        <button class="icon s" data-act="view" data-v="habits" aria-label="Настройка привычек">⚙️</button></div>
       <div class="xpbar"><i style="width:${pct}%"></i></div>
     </header>
-    <main>${view === "today" ? todayView() : view === "stats" ? statsView() : view === "ach" ? achView() : habitsView()}</main>
+    <main>${({ today: todayView, train: trainView, body: bodyView, stats: statsView, ach: achView, habits: habitsView })[view]()}</main>
     <nav class="tabs">
-      ${[["today", "📅", "Сегодня"], ["stats", "📈", "Статистика"], ["ach", "🏆", "Ачивки"], ["habits", "⚙️", "Привычки"]]
+      ${[["today", "📅", "Сегодня"], ["train", "🏋️", "Тренировки"], ["body", "⚖️", "Тело"], ["stats", "📈", "Статистика"]]
         .map(([id, ic, t]) => `<button data-act="view" data-v="${id}" class="${view === id ? "on" : ""}"><span>${ic}</span>${t}</button>`).join("")}
     </nav>`;
 }
@@ -141,7 +150,9 @@ function card(h, k) {
       <small>${fmt(c.kcal || 0)} / ${fmt(m.kcal)} ккал · Б ${fmt(c.protein || 0)} Ж ${fmt(c.fat || 0)} У ${fmt(c.carbs || 0)}</small>`;
   } else if (h.type === "workout") {
     const kind = v && WORKOUT_KINDS.find((x) => x.id === v.kind);
-    body = `<small>${kind ? `${kind.label}${v.exercises && v.exercises.length ? ` · ${v.exercises.length} упр.` : ""}${v.minutes ? ` · ${v.minutes} мин` : ""}` : "не было"}</small>`;
+    const plan = state.plans[k];
+    body = `<small>${kind ? `${kind.label}${v.exercises && v.exercises.length ? ` · ${v.exercises.length} упр.` : ""}${v.minutes ? ` · ${v.minutes} мин` : ""}`
+      : plan ? `📋 по плану: ${kindLabel(plan.kind)}${plan.exercises && plan.exercises.length ? ` · ${plan.exercises.length} упр.` : ""}` : "не было"}</small>`;
   }
 
   const open = `data-act="${h.type === "check" ? "toggle" : "open"}" data-id="${h.id}"`;
@@ -217,31 +228,6 @@ function exRow(ex = {}) {
     <input class="ex-weight" inputmode="decimal" placeholder="кг" value="${ex.weight || ""}">
   </div>`;
 }
-function openWorkout(h, k, v) {
-  const w = v || { kind: "", exercises: [] };
-  const rows = (w.exercises && w.exercises.length ? w.exercises : [{}, {}, {}]).map(exRow).join("");
-  openSheet(`${h.emoji} Тренировка`, `
-    <div class="chips" id="kinds">${WORKOUT_KINDS.map((x) =>
-      `<button class="chip ${w.kind === x.id ? "on" : ""}" data-act="kind" data-k="${x.id}">${x.label}</button>`).join("")}</div>
-    <p class="muted small">Упражнения: подходы × повторы × вес. Для кардио — минуты и заметка.</p>
-    <div id="exrows">${rows}</div>
-    <datalist id="exnames">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
-    <button class="chip" data-act="addex">+ упражнение</button>
-    <div class="grid2">
-      <label>Минуты <input id="f-min" inputmode="numeric" value="${w.minutes || ""}" placeholder="0"></label>
-      <label>Заметка <input id="f-note" value="${esc(w.note || "")}" placeholder="наклон 12, скорость 5"></label>
-    </div>`,
-    () => {
-      const kind = ($("#kinds .chip.on") || {}).dataset;
-      if (!kind) { toast("Выбери тип тренировки"); return false; }
-      const exercises = [...document.querySelectorAll("#exrows .exrow")].map((r) => ({
-        name: $(".ex-name", r).value.trim(), sets: num($(".ex-sets", r).value), reps: num($(".ex-reps", r).value), weight: num($(".ex-weight", r).value),
-      })).filter((e) => e.name);
-      commit(() => setVal(k, h.id, { kind: kind.k, exercises, minutes: num($("#f-min").value), note: $("#f-note").value.trim() }));
-    },
-    () => commit(() => setVal(k, h.id, null)));
-}
-
 // ---------- Статистика ----------
 function statsView() {
   const today = todayKey();
@@ -526,7 +512,7 @@ function importData(file) {
       const s = JSON.parse(r.result);
       if (!Array.isArray(s.habits) || typeof s.log !== "object") throw new Error("bad");
       if (!confirm("Заменить текущие данные загруженной копией?")) return;
-      state = s;
+      state = withDefaults(s);
       save();
       toast("✅ Копия загружена");
       render();
@@ -575,10 +561,11 @@ document.addEventListener("click", (e) => {
     case "import": $("#importfile").click(); break;
     case "reset":
       if (confirm("Точно удалить все привычки и отметки? Это нельзя отменить.")) {
-        state = { habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)), log: {} };
+        state = withDefaults({ habits: JSON.parse(JSON.stringify(DEFAULT_HABITS)), log: {} });
         save(); render();
       }
       break;
+    default: if (typeof extraAct === "function") extraAct(act, el);
   }
 });
 
@@ -591,6 +578,7 @@ document.addEventListener("change", (e) => {
     editHabit.draft.type = el.value;
     drawEditor(!habit(editHabit.draft.id));
   } else if (el.id === "importfile" && el.files[0]) { importData(el.files[0]); el.value = ""; }
+  else if (typeof extraChange === "function") extraChange(el);
 });
 
 // Если приложение открыто через полночь — переключиться на новый день
