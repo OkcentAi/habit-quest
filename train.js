@@ -125,8 +125,10 @@ function trainPlanView() {
         <small class="muted">${(p.exercises || []).map((x) => esc(x.name) + (x.weight ? ` ${fmt(x.weight)} кг` : "")).join(", ") || esc(p.note || "без упражнений")}</small></div></div>`;
     }).join("")}</div>` : ""}
 
-    <h2>Программа фулл-бади</h2>
-    <p class="small muted">Три разных дня — чередуй A → B → C. Веса подставятся из твоих прошлых тренировок.</p>
+    <button class="btn" data-act="schedule">📅 Составить график на недели</button>
+
+    <h2>Мои программы</h2>
+    <p class="small muted">Веса подставятся из твоих прошлых тренировок.</p>
     ${programCards()}`;
 }
 
@@ -139,9 +141,12 @@ function workoutSheet({ title, initial, hint, onSave, onClear, planMode }) {
     <div class="chips" id="kinds">${WORKOUT_KINDS.map((x) =>
       `<button class="chip ${w.kind === x.id ? "on" : ""}" data-act="kind" data-k="${x.id}">${x.label}</button>`).join("")}</div>
     <div class="chips"><button class="chip" data-act="copylast">↺ Как в прошлый раз</button>
-      ${PROGRAM.map((d) => `<button class="chip" data-act="fillprog" data-p="${d.id}">📚 ${d.title}</button>`).join("")}</div>
+      ${state.programs.map((d) => `<button class="chip" data-act="fillprog" data-p="${d.id}">📚 ${esc(d.title)}</button>`).join("")}
+      ${planMode ? "" : `<button class="chip" data-act="saveprog">💾 Сохранить как программу</button>`}</div>
     <p class="muted small">Упражнения: подходы × повторы × вес. Для кардио — минуты и заметка.</p>
     <div id="exrows">${rows}</div>
+    <button class="chip pick-toggle" data-act="pick-open">📚 Выбрать из базы</button>
+    <div id="picker" hidden></div>
     <datalist id="exnames">${[...new Set([...exerciseNames(), ...EXERCISES.map((e) => e.name)])].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <button class="chip" data-act="addex">+ упражнение</button>
     <div class="grid2">
@@ -220,23 +225,26 @@ function lastWeight(name) {
   const s = exerciseSeries(name);
   return s.length ? s[s.length - 1].weight : null;
 }
+function programById(id) { return state.programs.find((x) => x.id === id); }
 function programWorkout(id) {
-  const d = PROGRAM.find((x) => x.id === id);
-  return { kind: "strength", note: `Фулл-бади, ${d.title}`,
-    exercises: d.items.map(([name, sets, reps]) => ({ name, sets, reps, weight: lastWeight(name) })) };
+  const d = programById(id);
+  return { kind: d.kind || "strength", note: d.title,
+    exercises: d.items.map((x) => ({ name: x.name, sets: x.sets, reps: x.reps, weight: lastWeight(x.name) || x.weight || null })) };
 }
 function programCards() {
-  return `<div class="list">${PROGRAM.map((d) => `<div class="card">
-    <b>${d.title}</b> <small class="muted">${d.focus}</small>
-    <div class="prog-list">${d.items.map(([name, sets, reps]) => {
-      const ex = findExercise(name), w = lastWeight(name);
-      return `<button class="prow" data-act="exinfo" data-n="${esc(name)}">${ex ? pictogram(ex.pattern, 44) : ""}
-        <span class="grow">${esc(name)}<small class="muted">${sets} × ${name === "Планка" ? reps + " сек" : name === "Прогулка фермера" ? "30–40 м" : reps}${w ? ` · последний раз ${fmt(w)} кг` : ""}</small></span><span class="muted">ⓘ</span></button>`;
-    }).join("")}</div>
+  return `<div class="list">${state.programs.map((d) => `<div class="card">
+    <div class="hrow"><div class="grow"><b>${esc(d.title)}</b> <small class="muted">${kindLabel(d.kind || "strength")}${d.focus ? " · " + esc(d.focus) : ""}</small></div>
+      <button class="icon s" data-act="prog-edit" data-p="${d.id}" aria-label="Изменить программу">✎</button></div>
+    <div class="prog-list">${d.items.map((x) => {
+      const ex = findExercise(x.name), w = lastWeight(x.name);
+      return `<button class="prow" data-act="exinfo" data-n="${esc(x.name)}">${ex ? pictogram(ex.pattern, 44) : `<span class="emoji">🏋️</span>`}
+        <span class="grow">${esc(x.name)}<small class="muted">${x.sets || "?"} × ${x.reps || "?"}${w ? ` · последний раз ${fmt(w)} кг` : ""}</small></span>${ex ? `<span class="muted">ⓘ</span>` : ""}</button>`;
+    }).join("") || `<p class="small muted">Без упражнений</p>`}</div>
     <div class="row">
-      <button class="btn ghost" data-act="prog-plan" data-p="${d.id}">📋 Запланировать</button>
+      <button class="btn ghost" data-act="prog-plan" data-p="${d.id}">📋 На дату</button>
       <button class="btn" data-act="prog-today" data-p="${d.id}">▶️ Сегодня</button>
     </div></div>`).join("")}</div>
+    <button class="btn ghost" data-act="prog-new">+ Новая программа</button>
     <div class="card small muted">Для похудения с сохранением силы: тяжёлые базовые упражнения 4–8 повторов, вспомогательные 10–15. Когда сделал все подходы на верхней границе повторов — в следующий раз добавь 2,5 кг (5 кг для ног).</div>`;
 }
 function planProgram(id) {
@@ -289,7 +297,7 @@ function openExercise(name) {
 
 function fillProgram(id) {
   const w = programWorkout(id);
-  document.querySelectorAll("#kinds .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === "strength"));
+  document.querySelectorAll("#kinds .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === w.kind));
   $("#exrows").innerHTML = w.exercises.map(exRow).join("");
   $("#f-note").value = w.note;
 }
@@ -319,3 +327,186 @@ extraAct = function (act, el) {
 document.addEventListener("input", (e) => {
   if (e.target.id === "ex-search") { libQuery = e.target.value; $("#lib-list").innerHTML = libraryList(); }
 });
+
+// ---------- Выбор упражнений из базы внутри окна тренировки ----------
+let pickGroup = "all";
+let pickQuery = "";
+
+function rowNames() {
+  return [...document.querySelectorAll("#exrows .ex-name")].map((i) => exerciseKey(i.value)).filter(Boolean);
+}
+function pickerList() {
+  const q = pickQuery.trim().toLowerCase();
+  const chosen = rowNames();
+  const list = EXERCISES.filter((e) => (pickGroup === "all" || e.group === pickGroup) &&
+    (!q || (e.name + " " + e.muscles).toLowerCase().includes(q)));
+  if (!list.length) return `<p class="muted small">Ничего не нашлось.</p>`;
+  return list.map((e) => {
+    const on = chosen.includes(exerciseKey(e.name));
+    const w = lastWeight(e.name);
+    return `<button class="pick ${on ? "on" : ""}" data-act="pick-ex" data-n="${esc(e.name)}">${pictogram(e.pattern, 40)}
+      <span class="grow">${esc(e.name)}<small class="muted">${esc(e.reps)}${w ? ` · ${fmt(w)} кг` : ""}</small></span>
+      <span class="pickmark">${on ? "✓" : "+"}</span></button>`;
+  }).join("");
+}
+function drawPicker() {
+  const p = $("#picker");
+  p.hidden = false;
+  p.innerHTML = `
+    <input id="pick-search" type="search" placeholder="🔍 Поиск упражнения" value="${esc(pickQuery)}">
+    <div class="chips">${[["all", "Все"], ...MUSCLE_GROUPS.map((g) => [g.id, g.label])].map(([id, t]) =>
+      `<button class="chip ${pickGroup === id ? "on" : ""}" data-act="pick-group" data-g="${id}">${t}</button>`).join("")}</div>
+    <div id="pick-list" class="pick-list">${pickerList()}</div>`;
+  $(".pick-toggle").textContent = "Скрыть базу";
+}
+// «3–4 × 5–8» → подходы 3, повторы 5 (берём нижнюю границу — от неё растём)
+function defaultSetsReps(repsText) {
+  const m = repsText.match(/(\d+)[^×]*×\s*(\d+)/);
+  return m ? { sets: +m[1], reps: +m[2] } : {};
+}
+function pickExercise(name) {
+  const e = findExercise(name);
+  if (!e) return;
+  const key = exerciseKey(e.name);
+  const rows = [...document.querySelectorAll("#exrows .exrow")];
+  const existing = rows.find((r) => exerciseKey($(".ex-name", r).value) === key);
+  if (existing) { existing.remove(); toast(`Убрано: ${e.name}`); }
+  else {
+    const sr = defaultSetsReps(e.reps);
+    const html = exRow({ name: e.name, sets: sr.sets, reps: sr.reps, weight: lastWeight(e.name) });
+    const empty = rows.find((r) => !$(".ex-name", r).value.trim());
+    if (empty) empty.outerHTML = html;
+    else $("#exrows").insertAdjacentHTML("beforeend", html);
+    // строку под планку и прогулку фермера не превращаем в «кг»: веса нет — поле просто пустое
+    if (!$("#kinds .chip.on")) document.querySelectorAll("#kinds .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === "strength"));
+    toast(`Добавлено: ${e.name}`);
+  }
+  $("#pick-list").innerHTML = pickerList();
+}
+
+const _extraActPick = extraAct;
+extraAct = function (act, el) {
+  switch (act) {
+    case "pick-open": {
+      const p = $("#picker");
+      if (p.hidden) drawPicker();
+      else { p.hidden = true; el.textContent = "📚 Выбрать из базы"; }
+      break;
+    }
+    case "pick-group": pickGroup = el.dataset.g; drawPicker(); break;
+    case "pick-ex": pickExercise(el.dataset.n); break;
+    case "delex": {
+      el.closest(".exrow").remove();
+      if ($("#pick-list")) $("#pick-list").innerHTML = pickerList();
+      break;
+    }
+    default: _extraActPick(act, el);
+  }
+};
+document.addEventListener("input", (e) => {
+  if (e.target.id === "pick-search") { pickQuery = e.target.value; $("#pick-list").innerHTML = pickerList(); }
+});
+
+// ---------- Редактор своих программ ----------
+function readRows() {
+  return [...document.querySelectorAll("#exrows .exrow")].map((r) => ({
+    name: $(".ex-name", r).value.trim(), sets: num($(".ex-sets", r).value), reps: num($(".ex-reps", r).value), weight: num($(".ex-weight", r).value),
+  })).filter((e) => e.name);
+}
+function openProgramEditor(id) {
+  const p = id ? programById(id) : null;
+  const d = p ? JSON.parse(JSON.stringify(p)) : { id: "p" + Date.now(), title: "", focus: "", kind: "strength", items: [] };
+  const rows = (d.items.length ? d.items : [{}, {}, {}]).map(exRow).join("");
+  openSheet(p ? "✎ Программа" : "Новая программа", `
+    <label>Название <input id="pg-title" value="${esc(d.title)}" placeholder="Например: Верх тела"></label>
+    <label>Описание <input id="pg-focus" value="${esc(d.focus || "")}" placeholder="необязательно: акцент, заметка"></label>
+    <div class="chips" id="kinds">${WORKOUT_KINDS.map((x) =>
+      `<button class="chip ${d.kind === x.id ? "on" : ""}" data-act="kind" data-k="${x.id}">${x.label}</button>`).join("")}</div>
+    <p class="muted small">Упражнения: подходы × повторы. Вес можно не указывать — при тренировке подставится последний.</p>
+    <div id="exrows">${rows}</div>
+    <button class="chip pick-toggle" data-act="pick-open">📚 Выбрать из базы</button>
+    <div id="picker" hidden></div>
+    <button class="chip" data-act="addex">+ упражнение вручную</button>
+    <datalist id="exnames">${[...new Set([...exerciseNames(), ...EXERCISES.map((e) => e.name)])].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+    ${p ? `<button class="btn danger" data-act="prog-del" data-p="${p.id}">Удалить программу</button>` : ""}`,
+    () => {
+      const title = $("#pg-title").value.trim();
+      if (!title) { toast("Введи название программы"); return false; }
+      const kind = ($("#kinds .chip.on") || { dataset: { k: "strength" } }).dataset.k;
+      const items = readRows();
+      if (!items.length && kind === "strength") { toast("Добавь хотя бы одно упражнение"); return false; }
+      const prog = { id: d.id, title, focus: $("#pg-focus").value.trim(), kind, items };
+      commit(() => {
+        const i = state.programs.findIndex((x) => x.id === prog.id);
+        if (i >= 0) state.programs[i] = prog; else state.programs.push(prog);
+      });
+    });
+}
+function saveWorkoutAsProgram() {
+  const items = readRows();
+  if (!items.length) { toast("Сначала добавь упражнения"); return; }
+  const title = prompt("Название новой программы:", "Моя программа");
+  if (!title) return;
+  const kind = ($("#kinds .chip.on") || { dataset: { k: "strength" } }).dataset.k;
+  state.programs.push({ id: "p" + Date.now(), title: title.trim(), focus: "", kind, items: items.map((x) => ({ name: x.name, sets: x.sets, reps: x.reps })) });
+  save();
+  toast(`💾 Программа «${title.trim()}» сохранена`);
+}
+
+// ---------- Конструктор графика ----------
+function scheduleOptions(selected) {
+  const opts = [["", "— отдых"], ...state.programs.map((p) => ["p:" + p.id, "📚 " + p.title]),
+    ["k:cardio", "🏃 Кардио"], ["k:cross", "🔥 Кросс"], ["k:arms", "🦾 Руки"]];
+  return opts.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(t)}</option>`).join("");
+}
+function openSchedule() {
+  const today = todayKey();
+  const start = dow(today) === 1 ? today : addDays(weekStart(today), 7); // ближайший понедельник
+  const tpl = state.schedule || {};
+  openSheet("📅 График тренировок", `
+    <p class="small muted">Выбери, что делать в каждый день недели. План заполнится на выбранное число недель — потом любой день можно поправить вручную.</p>
+    <div class="sched">${DOW_ORDER.map((d) => `<label class="srow"><span>${DOW[d]}</span>
+      <select class="select s-day" data-d="${d}">${scheduleOptions(tpl[d] || "")}</select></label>`).join("")}</div>
+    <div class="grid2">
+      <label>Начать с <input id="s-start" type="date" value="${start}" min="${today}"></label>
+      <label>Недель <select id="s-weeks" class="select">${[1, 2, 3, 4, 6, 8].map((n) => `<option ${n === (tpl.weeks || 4) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="s-over"> Заменить дни, где план уже есть</label>`,
+    () => {
+      const choice = {};
+      document.querySelectorAll(".s-day").forEach((el) => { choice[+el.dataset.d] = el.value; });
+      const weeks = +$("#s-weeks").value, from = $("#s-start").value || start, over = $("#s-over").checked;
+      if (!Object.values(choice).some(Boolean)) { toast("Выбери хотя бы один день"); return false; }
+      let made = 0, skipped = 0;
+      commit(() => {
+        state.schedule = Object.assign({}, choice, { weeks });
+        for (let i = 0; i < weeks * 7; i++) {
+          const k = addDays(from, i), c = choice[dow(k)];
+          if (!c) continue;
+          if (state.plans[k] && !over) { skipped++; continue; }
+          state.plans[k] = c.startsWith("p:") ? programWorkout(c.slice(2)) : { kind: c.slice(2), exercises: [], note: "" };
+          made++;
+        }
+      });
+      toast(`📅 Запланировано: ${made}${skipped ? ` · пропущено занятых дней: ${skipped}` : ""}`);
+    });
+}
+
+const _extraActProg = extraAct;
+extraAct = function (act, el) {
+  switch (act) {
+    case "prog-new": openProgramEditor(null); break;
+    case "prog-edit": openProgramEditor(el.dataset.p); break;
+    case "prog-del": {
+      const p = programById(el.dataset.p);
+      if (p && confirm(`Удалить программу «${p.title}»? Уже запланированные тренировки останутся.`)) {
+        closeSheet();
+        commit(() => { state.programs = state.programs.filter((x) => x.id !== p.id); });
+      }
+      break;
+    }
+    case "saveprog": saveWorkoutAsProgram(); break;
+    case "schedule": openSchedule(); break;
+    default: _extraActProg(act, el);
+  }
+};

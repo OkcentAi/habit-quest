@@ -22,6 +22,7 @@ function withDefaults(s) {
   s.plans = s.plans || {};
   s.body = s.body || {};
   s.profile = s.profile || {};
+  if (!s.programs && typeof PROGRAM !== "undefined") s.programs = PROGRAM.map(programFromTemplate);
   return s;
 }
 function save() {
@@ -226,6 +227,7 @@ function exRow(ex = {}) {
     <input class="ex-sets" inputmode="numeric" placeholder="подх." value="${ex.sets || ""}">
     <input class="ex-reps" inputmode="numeric" placeholder="повт." value="${ex.reps || ""}">
     <input class="ex-weight" inputmode="decimal" placeholder="кг" value="${ex.weight || ""}">
+    <button class="exdel" data-act="delex" aria-label="Удалить упражнение">✕</button>
   </div>`;
 }
 // ---------- Статистика ----------
@@ -581,35 +583,85 @@ document.addEventListener("change", (e) => {
   else if (typeof extraChange === "function") extraChange(el);
 });
 
-// ---------- Свайпы между днями на экране «Сегодня» ----------
-let touch = null;
+// ---------- Свайпы между днями: экран едет за пальцем ----------
+let drag = null;
+const mainEl = () => $("main");
+
 document.addEventListener("touchstart", (e) => {
-  if (view !== "today" || sheet || e.touches.length !== 1) { touch = null; return; }
-  touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
-}, { passive: true });
-document.addEventListener("touchend", (e) => {
-  if (!touch) return;
-  const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
-  const quick = Date.now() - touch.t < 600;
-  touch = null;
-  // Горизонтальный и достаточно длинный жест, а не прокрутка списка
-  if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-  shiftDay(dx < 0 ? 1 : -1);
+  if (view !== "today" || sheet || e.touches.length !== 1 || drag && drag.busy) return;
+  drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, lock: null };
 }, { passive: true });
 
-function shiftDay(n) {
+document.addEventListener("touchmove", (e) => {
+  if (!drag || drag.busy) return;
+  const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+  if (!drag.lock && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) drag.lock = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+  if (drag.lock !== "h") return;
+  drag.dx = dx;
+  // В будущее нельзя: тянется «с сопротивлением»
+  const blocked = dx < 0 && curDay >= todayKey();
+  const d = blocked ? dx / 4 : dx;
+  const m = mainEl();
+  m.style.transition = "none";
+  m.style.transform = `translateX(${d}px)`;
+  m.style.opacity = String(1 - Math.min(Math.abs(d) / window.innerWidth, 0.35));
+}, { passive: true });
+
+document.addEventListener("touchend", () => {
+  if (!drag || drag.busy) return;
+  const { dx, lock, t } = drag;
+  if (lock !== "h") { drag = null; return; }
+  const w = window.innerWidth;
+  const speed = Math.abs(dx) / Math.max(Date.now() - t, 1); // пикселей в мс
+  const n = dx < 0 ? 1 : -1;
+  const allowed = addDays(curDay, n) <= todayKey();
+  if (allowed && (Math.abs(dx) > w * 0.25 || (speed > 0.5 && Math.abs(dx) > 40))) slideTo(n);
+  else snapBack();
+});
+
+const EASE = "cubic-bezier(.22,.8,.3,1)";
+function snapBack() {
+  const m = mainEl();
+  m.style.transition = `transform .3s ${EASE}, opacity .3s`;
+  m.style.transform = "translateX(0)";
+  m.style.opacity = "1";
+  drag = null;
+}
+function slideTo(n) {
   const next = addDays(curDay, n);
-  if (next > todayKey()) { nudge(); return; } // в будущее нельзя — лёгкое «пружинящее» движение
-  curDay = next;
-  render();
-  const main = $("main");
-  main.classList.add(n > 0 ? "slide-left" : "slide-right");
+  if (next > todayKey()) { snapBack(); return; }
+  drag = Object.assign(drag || {}, { busy: true });
+  const w = window.innerWidth;
+  let m = mainEl();
+  // 1. текущий день уезжает
+  m.style.transition = `transform .22s ${EASE}, opacity .22s`;
+  m.style.transform = `translateX(${n > 0 ? -w : w}px)`;
+  m.style.opacity = "0";
+  setTimeout(() => {
+    curDay = next;
+    render();
+    // 2. новый день выезжает с другой стороны
+    m = mainEl();
+    m.style.transition = "none";
+    m.style.transform = `translateX(${n > 0 ? w * 0.35 : -w * 0.35}px)`;
+    m.style.opacity = "0";
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      m.style.transition = `transform .32s ${EASE}, opacity .32s`;
+      m.style.transform = "translateX(0)";
+      m.style.opacity = "1";
+      setTimeout(() => { drag = null; }, 320);
+    }));
+  }, 210);
+}
+function shiftDay(n) {
+  if (addDays(curDay, n) > todayKey()) { nudge(); return; }
+  slideTo(n);
 }
 function nudge() {
-  const main = $("main");
-  main.classList.remove("nudge");
-  void main.offsetWidth; // перезапуск анимации
-  main.classList.add("nudge");
+  const m = mainEl();
+  m.classList.remove("nudge");
+  void m.offsetWidth; // перезапуск анимации
+  m.classList.add("nudge");
 }
 
 // Если приложение открыто через полночь — переключиться на новый день

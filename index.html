@@ -123,7 +123,16 @@ input[type=time]{padding:8px 4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 12px;min-height:40px}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.exrow{display:grid;grid-template-columns:1fr 54px 54px 60px;gap:4px;margin-bottom:6px}
+.exrow{display:grid;grid-template-columns:1fr 1fr 1fr 34px;gap:4px;margin-bottom:10px;align-items:center;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.exrow .ex-name{grid-column:1 / -1;font-weight:600}
+.exdel{border:0;background:none;color:var(--muted);font-size:16px;min-height:42px;padding:0}
+#picker{border:1px solid var(--line);border-radius:12px;padding:8px;margin:6px 0 10px;background:var(--bg)}
+#picker input{margin-top:0}
+.pick-list{max-height:45vh;overflow-y:auto;display:flex;flex-direction:column}
+.pick{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:6px 2px;width:100%}
+.pick:last-child{border-bottom:0}
+.pickmark{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-weight:700;flex:none}
+.pick.on .pickmark{background:var(--ok);border-color:var(--ok);color:#fff}
 .exrow input{margin:0;padding:9px 6px;font-size:14px;min-height:42px}
 
 .grow{flex:1;min-width:0}
@@ -150,6 +159,11 @@ p.hint{padding:8px 10px;border-radius:10px;border:1px solid var(--accent)}
 .health small{margin-top:2px;line-height:1.4}
 textarea{width:100%;min-height:240px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px;font:12px/1.4 Consolas,Menlo,monospace}
 .center{text-align:center}
+.sched{display:flex;flex-direction:column;gap:2px;margin:8px 0}
+.srow{display:flex;align-items:center;gap:10px;margin:0}
+.srow span{width:28px;font-weight:700;color:var(--muted)}
+.srow .select{margin:0;padding:8px 10px;min-height:42px}
+main{will-change:transform}
 .subtabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
 .subtabs button{flex:1;border:0;background:none;border-radius:9px;padding:9px 4px;font-weight:600;color:var(--muted);min-height:42px}
 .subtabs button.on{background:var(--accent);color:#fff}
