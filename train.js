@@ -33,23 +33,11 @@ function sessionVolume(v) {
   return (v.exercises || []).reduce((s, x) => s + (x.sets || 1) * (x.reps || 1) * (x.weight || 0), 0);
 }
 
-function trainView() {
+function trainProgressView() {
   const h = workoutHabit();
   if (!h) return `<div class="card">Добавь привычку с типом «Тренировка» во вкладке ⚙️.</div>`;
   const today = todayKey();
   const entries = workoutEntries(state, h);
-
-  // --- План на 2 недели ---
-  let plan = "";
-  for (let i = 0; i < 14; i++) {
-    const k = addDays(today, i);
-    const p = state.plans[k], v = getVal(state, k, h.id);
-    const d = parseKey(k);
-    const mark = v && v.kind ? "✅" : p ? kindLabel(p.kind).split(" ")[0] : "+";
-    plan += `<button class="pday ${i === 0 ? "today" : ""} ${p ? "has" : ""} ${v && v.kind ? "did" : ""}" data-act="plan" data-k="${k}">
-      <small>${DOW[d.getDay()]}</small><b>${d.getDate()}</b><span>${mark}</span></button>`;
-  }
-  const upcoming = Object.keys(state.plans).filter((k) => k >= today).sort().slice(0, 5);
 
   // --- Рост в упражнении ---
   const names = exerciseNames();
@@ -94,15 +82,6 @@ function trainView() {
   const history = entries.slice(-8).reverse();
 
   return `
-    <h2>План на 2 недели</h2>
-    <div class="pstrip">${plan}</div>
-    <p class="small muted">Нажми на день, чтобы запланировать тренировку. В этот день на экране «Сегодня» упражнения подставятся из плана.</p>
-    ${upcoming.length ? `<div class="list">${upcoming.map((k) => {
-      const p = state.plans[k];
-      return `<div class="card hrow" data-act="plan" data-k="${k}"><div class="htext"><b>${parseKey(k).toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "short" })} · ${kindLabel(p.kind)}</b>
-        <small class="muted">${(p.exercises || []).map((x) => esc(x.name) + (x.weight ? ` ${fmt(x.weight)} кг` : "")).join(", ") || esc(p.note || "без упражнений")}</small></div></div>`;
-    }).join("")}</div>` : ""}
-
     <h2>Рост весов</h2>
     <div class="card">${progress}</div>
 
@@ -120,6 +99,37 @@ function trainView() {
       : `<div class="card muted small">Тренировок пока нет.</div>`}</div>`;
 }
 
+
+function trainPlanView() {
+  const h = workoutHabit();
+  const today = todayKey();
+  // --- План на 2 недели ---
+  let plan = "";
+  for (let i = 0; i < 14; i++) {
+    const k = addDays(today, i);
+    const p = state.plans[k], v = getVal(state, k, h.id);
+    const d = parseKey(k);
+    const mark = v && v.kind ? "✅" : p ? kindLabel(p.kind).split(" ")[0] : "+";
+    plan += `<button class="pday ${i === 0 ? "today" : ""} ${p ? "has" : ""} ${v && v.kind ? "did" : ""}" data-act="plan" data-k="${k}">
+      <small>${DOW[d.getDay()]}</small><b>${d.getDate()}</b><span>${mark}</span></button>`;
+  }
+  const upcoming = Object.keys(state.plans).filter((k) => k >= today).sort().slice(0, 5);
+
+  return `
+    <h2>План на 2 недели</h2>
+    <div class="pstrip">${plan}</div>
+    <p class="small muted">Нажми на день, чтобы запланировать тренировку. В этот день на экране «Сегодня» упражнения подставятся из плана.</p>
+    ${upcoming.length ? `<div class="list">${upcoming.map((k) => {
+      const p = state.plans[k];
+      return `<div class="card hrow" data-act="plan" data-k="${k}"><div class="htext"><b>${parseKey(k).toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "short" })} · ${kindLabel(p.kind)}</b>
+        <small class="muted">${(p.exercises || []).map((x) => esc(x.name) + (x.weight ? ` ${fmt(x.weight)} кг` : "")).join(", ") || esc(p.note || "без упражнений")}</small></div></div>`;
+    }).join("")}</div>` : ""}
+
+    <h2>Программа фулл-бади</h2>
+    <p class="small muted">Три разных дня — чередуй A → B → C. Веса подставятся из твоих прошлых тренировок.</p>
+    ${programCards()}`;
+}
+
 // Шторка тренировки — общая для записи и для плана
 function workoutSheet({ title, initial, hint, onSave, onClear, planMode }) {
   const w = initial || { kind: "", exercises: [] };
@@ -128,10 +138,11 @@ function workoutSheet({ title, initial, hint, onSave, onClear, planMode }) {
     ${hint ? `<p class="small hint">${hint}</p>` : ""}
     <div class="chips" id="kinds">${WORKOUT_KINDS.map((x) =>
       `<button class="chip ${w.kind === x.id ? "on" : ""}" data-act="kind" data-k="${x.id}">${x.label}</button>`).join("")}</div>
-    <div class="chips"><button class="chip" data-act="copylast">↺ Как в прошлый раз</button></div>
+    <div class="chips"><button class="chip" data-act="copylast">↺ Как в прошлый раз</button>
+      ${PROGRAM.map((d) => `<button class="chip" data-act="fillprog" data-p="${d.id}">📚 ${d.title}</button>`).join("")}</div>
     <p class="muted small">Упражнения: подходы × повторы × вес. Для кардио — минуты и заметка.</p>
     <div id="exrows">${rows}</div>
-    <datalist id="exnames">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+    <datalist id="exnames">${[...new Set([...exerciseNames(), ...EXERCISES.map((e) => e.name)])].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <button class="chip" data-act="addex">+ упражнение</button>
     <div class="grid2">
       <label>Минуты <input id="f-min" inputmode="numeric" value="${w.minutes || ""}" placeholder="0"></label>
@@ -162,11 +173,12 @@ function openWorkout(h, k, v) {
   });
 }
 
-function openPlan(k) {
+function openPlan(k, preset) {
   const p = state.plans[k];
   workoutSheet({
     title: `📋 План на ${parseKey(k).toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "long" })}`,
-    initial: p ? JSON.parse(JSON.stringify(p)) : null,
+    initial: preset || (p ? JSON.parse(JSON.stringify(p)) : null),
+    hint: preset && p ? "⚠️ На этот день уже был план — он заменится при сохранении." : "",
     planMode: true,
     onSave: (w, repeat) => commit(() => {
       state.plans[k] = w;
@@ -189,3 +201,121 @@ function copyLastWorkout() {
   $("#f-note").value = src.v.note || "";
   toast("Скопировано из тренировки " + parseKey(src.k).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }));
 }
+
+// ---------- Подвкладки: План / Прогресс / База ----------
+let trainSub = "plan";
+let libGroup = "all";
+let libQuery = "";
+
+function trainView() {
+  if (!workoutHabit()) return `<div class="card">Добавь привычку с типом «Тренировка» во вкладке ⚙️.</div>`;
+  const subs = [["plan", "📋 План"], ["progress", "📈 Прогресс"], ["library", "📚 База"]];
+  return `<div class="subtabs">${subs.map(([id, t]) =>
+    `<button class="${trainSub === id ? "on" : ""}" data-act="train-sub" data-s="${id}">${t}</button>`).join("")}</div>
+    ${trainSub === "plan" ? trainPlanView() : trainSub === "progress" ? trainProgressView() : libraryView()}`;
+}
+
+// ---------- Программа ----------
+function lastWeight(name) {
+  const s = exerciseSeries(name);
+  return s.length ? s[s.length - 1].weight : null;
+}
+function programWorkout(id) {
+  const d = PROGRAM.find((x) => x.id === id);
+  return { kind: "strength", note: `Фулл-бади, ${d.title}`,
+    exercises: d.items.map(([name, sets, reps]) => ({ name, sets, reps, weight: lastWeight(name) })) };
+}
+function programCards() {
+  return `<div class="list">${PROGRAM.map((d) => `<div class="card">
+    <b>${d.title}</b> <small class="muted">${d.focus}</small>
+    <div class="prog-list">${d.items.map(([name, sets, reps]) => {
+      const ex = findExercise(name), w = lastWeight(name);
+      return `<button class="prow" data-act="exinfo" data-n="${esc(name)}">${ex ? pictogram(ex.pattern, 44) : ""}
+        <span class="grow">${esc(name)}<small class="muted">${sets} × ${name === "Планка" ? reps + " сек" : name === "Прогулка фермера" ? "30–40 м" : reps}${w ? ` · последний раз ${fmt(w)} кг` : ""}</small></span><span class="muted">ⓘ</span></button>`;
+    }).join("")}</div>
+    <div class="row">
+      <button class="btn ghost" data-act="prog-plan" data-p="${d.id}">📋 Запланировать</button>
+      <button class="btn" data-act="prog-today" data-p="${d.id}">▶️ Сегодня</button>
+    </div></div>`).join("")}</div>
+    <div class="card small muted">Для похудения с сохранением силы: тяжёлые базовые упражнения 4–8 повторов, вспомогательные 10–15. Когда сделал все подходы на верхней границе повторов — в следующий раз добавь 2,5 кг (5 кг для ног).</div>`;
+}
+function planProgram(id) {
+  // ближайший день без тренировки и без плана, начиная с завтра
+  let k = addDays(todayKey(), 1);
+  const h = workoutHabit();
+  for (let i = 0; i < 14 && (state.plans[k] || getVal(state, k, h.id)); i++) k = addDays(k, 1);
+  openSheet("📋 Когда?", `<label>Дата <input id="pp-date" type="date" value="${k}" min="${todayKey()}"></label>`, () => {
+    const date = $("#pp-date").value || k;
+    setTimeout(() => openPlan(date, programWorkout(id)), 0); // откроем шторку плана после закрытия этой
+  });
+}
+
+// ---------- База упражнений ----------
+function libraryView() {
+  return `
+    <input id="ex-search" type="search" placeholder="🔍 Поиск: присед, жим, спина..." value="${esc(libQuery)}">
+    <div class="chips">${[["all", "Все"], ...MUSCLE_GROUPS.map((g) => [g.id, g.label])].map(([id, t]) =>
+      `<button class="chip ${libGroup === id ? "on" : ""}" data-act="lib-group" data-g="${id}">${t}</button>`).join("")}</div>
+    <div class="list" id="lib-list">${libraryList()}</div>
+    <p class="small muted">Схемы показывают положение тела в ключевой точке движения. Сомневаешься в технике — попроси тренера в зале посмотреть первый подход.</p>`;
+}
+function libraryList() {
+  const q = libQuery.trim().toLowerCase();
+  const list = EXERCISES.filter((e) => (libGroup === "all" || e.group === libGroup) &&
+    (!q || (e.name + " " + e.muscles + " " + e.equipment).toLowerCase().includes(q)));
+  if (!list.length) return `<div class="card muted small">Ничего не нашлось.</div>`;
+  return list.map((e) => {
+    const w = lastWeight(e.name);
+    return `<button class="card exitem" data-act="exinfo" data-n="${esc(e.name)}">${pictogram(e.pattern, 64)}
+      <span class="grow"><b>${esc(e.name)}</b><small class="muted">${esc(e.muscles)}</small>
+      <small class="muted">${esc(e.equipment)} · ${esc(e.reps)}${w ? ` · твой вес ${fmt(w)} кг` : ""}</small></span></button>`;
+  }).join("");
+}
+function openExercise(name) {
+  const e = findExercise(name);
+  if (!e) return;
+  const s = exerciseSeries(e.name);
+  const best = s.length ? Math.max(...s.map((x) => x.weight)) : null;
+  openSheet(esc(e.name), `
+    <div class="center">${pictogram(e.pattern, 220)}</div>
+    <p class="small"><b>Мышцы:</b> ${esc(e.muscles)}<br><b>Нужно:</b> ${esc(e.equipment)}<br><b>Подходы × повторы:</b> ${esc(e.reps)}</p>
+    ${best ? `<p class="small hint">Твой рекорд: <b>${fmt(best)} кг</b> · последний раз ${fmt(s[s.length - 1].weight)} кг · записей: ${s.length}</p>` : ""}
+    <h3>Как выполнять</h3>
+    <ol class="steps">${e.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+    <h3>Частые ошибки</h3>
+    <ul class="steps bad">${e.mistakes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="small hint">💡 ${esc(e.tip)}</p>`, () => {}, null, "Закрыть");
+}
+
+function fillProgram(id) {
+  const w = programWorkout(id);
+  document.querySelectorAll("#kinds .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === "strength"));
+  $("#exrows").innerHTML = w.exercises.map(exRow).join("");
+  $("#f-note").value = w.note;
+}
+
+// Подключаемся к общему обработчику кнопок (он определён в body.js)
+const _extraActBase = extraAct;
+extraAct = function (act, el) {
+  switch (act) {
+    case "train-sub": trainSub = el.dataset.s; render(); window.scrollTo(0, 0); break;
+    case "lib-group": libGroup = el.dataset.g; render(); break;
+    case "exinfo": openExercise(el.dataset.n); break;
+    case "fillprog": fillProgram(el.dataset.p); break;
+    case "prog-plan": planProgram(el.dataset.p); break;
+    case "prog-today": {
+      const h = workoutHabit(), k = todayKey();
+      const v = getVal(state, k, h.id);
+      if (v && !confirm("Сегодня тренировка уже записана. Заменить её программой?")) break;
+      workoutSheet({ title: `${h.emoji} Тренировка сегодня`, initial: programWorkout(el.dataset.p),
+        hint: "Веса — с прошлого раза. Поправь, что сделал иначе, и сохрани.",
+        onSave: (w) => commit(() => setVal(k, h.id, w)) });
+      break;
+    }
+    default: _extraActBase(act, el);
+  }
+};
+// Живой поиск без перерисовки всей страницы (чтобы клавиатура не пряталась)
+document.addEventListener("input", (e) => {
+  if (e.target.id === "ex-search") { libQuery = e.target.value; $("#lib-list").innerHTML = libraryList(); }
+});

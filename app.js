@@ -166,13 +166,13 @@ function card(h, k) {
 }
 
 // ---------- Шторки ввода ----------
-function openSheet(title, html, onSave, onClear) {
+function openSheet(title, html, onSave, onClear, saveLabel) {
   sheet = { onSave, onClear };
   $("#sheet").innerHTML = `<div class="backdrop" data-act="close"></div>
     <div class="panel"><h3>${title}</h3>${html}
       <div class="row">
         ${onClear ? `<button class="btn ghost" data-act="clear">Сбросить</button>` : ""}
-        <button class="btn" data-act="save">Сохранить</button>
+        <button class="btn" data-act="save">${saveLabel || "Сохранить"}</button>
       </div>
     </div>`;
   $("#sheet").classList.add("show");
@@ -528,7 +528,7 @@ document.addEventListener("click", (e) => {
   const act = el.dataset.act, id = el.dataset.id;
   switch (act) {
     case "view": view = el.dataset.v; if (view === "today") curDay = todayKey(); render(); window.scrollTo(0, 0); break;
-    case "day": { const n = addDays(curDay, +el.dataset.n); if (n <= todayKey()) { curDay = n; render(); } break; }
+    case "day": shiftDay(+el.dataset.n); break;
     case "toggle": commit(() => setVal(curDay, id, getVal(state, curDay, id) === true ? null : true)); break;
     case "add": { const cur = getVal(state, curDay, id) || 0; commit(() => setVal(curDay, id, Math.round((cur + +el.dataset.n) * 100) / 100)); break; }
     case "open": openHabit(habit(id), curDay); break;
@@ -580,6 +580,37 @@ document.addEventListener("change", (e) => {
   } else if (el.id === "importfile" && el.files[0]) { importData(el.files[0]); el.value = ""; }
   else if (typeof extraChange === "function") extraChange(el);
 });
+
+// ---------- Свайпы между днями на экране «Сегодня» ----------
+let touch = null;
+document.addEventListener("touchstart", (e) => {
+  if (view !== "today" || sheet || e.touches.length !== 1) { touch = null; return; }
+  touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (!touch) return;
+  const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+  const quick = Date.now() - touch.t < 600;
+  touch = null;
+  // Горизонтальный и достаточно длинный жест, а не прокрутка списка
+  if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  shiftDay(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+function shiftDay(n) {
+  const next = addDays(curDay, n);
+  if (next > todayKey()) { nudge(); return; } // в будущее нельзя — лёгкое «пружинящее» движение
+  curDay = next;
+  render();
+  const main = $("main");
+  main.classList.add(n > 0 ? "slide-left" : "slide-right");
+}
+function nudge() {
+  const main = $("main");
+  main.classList.remove("nudge");
+  void main.offsetWidth; // перезапуск анимации
+  main.classList.add("nudge");
+}
 
 // Если приложение открыто через полночь — переключиться на новый день
 document.addEventListener("visibilitychange", () => {

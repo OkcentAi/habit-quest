@@ -286,7 +286,7 @@ function openReport() {
   openSheet("🤖 Отчёт для Claude", `
     <p class="small muted">Скопируй и пришли в чат с Claude.</p>
     <textarea id="r-text" readonly>${esc(text)}</textarea>
-    <button class="btn" data-act="copyreport">📋 Скопировать</button>`, () => {});
+    <button class="btn" data-act="copyreport">📋 Скопировать</button>`, () => {}, null, "Закрыть");
 }
 function copyReport() {
   const ta = $("#r-text");

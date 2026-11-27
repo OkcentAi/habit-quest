@@ -149,6 +149,28 @@ p.hint{padding:8px 10px;border-radius:10px;border:1px solid var(--accent)}
 .health.na{opacity:.75}
 .health small{margin-top:2px;line-height:1.4}
 textarea{width:100%;min-height:240px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px;font:12px/1.4 Consolas,Menlo,monospace}
+.center{text-align:center}
+.subtabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
+.subtabs button{flex:1;border:0;background:none;border-radius:9px;padding:9px 4px;font-weight:600;color:var(--muted);min-height:42px}
+.subtabs button.on{background:var(--accent);color:#fff}
+.prog-list{display:flex;flex-direction:column;margin:8px 0 4px}
+.prow{display:flex;align-items:center;gap:10px;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:6px 0;width:100%}
+.exitem{display:flex;align-items:center;gap:12px;text-align:left;width:100%}
+.picto{flex:none;stroke:var(--text);stroke-width:3;stroke-linecap:round;fill:none}
+.picto .phead{fill:var(--text);stroke:none}
+.picto .peq{fill:var(--accent);stroke:none;opacity:.85}
+.picto .pfloor{stroke:var(--line);stroke-width:2}
+.steps{padding-left:20px;margin:6px 0 12px;font-size:14px}
+.steps li{margin:4px 0}
+.steps.bad li::marker{color:var(--bad)}
+main{touch-action:pan-y}
+.slide-left{animation:slideL .22s ease-out}
+.slide-right{animation:slideR .22s ease-out}
+.nudge{animation:nudge .3s ease-out}
+@keyframes slideL{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes slideR{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes nudge{0%,100%{transform:none}40%{transform:translateX(-14px)}}
+@media (prefers-reduced-motion:reduce){.slide-left,.slide-right,.nudge{animation:none}}
 #toast{position:fixed;left:50%;top:16px;transform:translate(-50%,-150%);background:var(--text);color:var(--bg);
   padding:12px 18px;border-radius:14px;font-weight:600;z-index:20;transition:transform .3s;max-width:90vw;text-align:center}
 #toast.show{transform:translate(-50%,0)}
@@ -161,8 +183,9 @@ textarea{width:100%;min-height:240px;border-radius:10px;border:1px solid var(--l
 <div id="toast"></div>
 <script src="defaults.js"></script>
 <script src="core.js"></script>
-<script src="train.js"></script>
+<script src="exercises.js"></script>
 <script src="body.js"></script>
+<script src="train.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
